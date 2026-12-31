@@ -8,3 +8,5 @@ civicpulse_complaints.csv
 civicpulse_cleaned_data.csv
 .vscode/
 *.pbix
+
+oracle_complaints.csv

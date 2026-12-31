@@ -339,21 +339,24 @@ def show_dashboard():
         connection = get_connection()
         cursor = connection.cursor()
 
-        cursor.execute("SELECT COUNT(*) FROM Complaints")
+        cursor.execute(
+            "SELECT COUNT(*) FROM public.complaints"
+        )
+
         total = cursor.fetchone()[0]
 
         cursor.execute("""
             SELECT COUNT(*)
-            FROM Complaints
-            WHERE Status = 'Pending'
+            FROM public.complaints
+            WHERE status = 'Pending'
         """)
 
         pending = cursor.fetchone()[0]
 
         cursor.execute("""
             SELECT COUNT(*)
-            FROM Complaints
-            WHERE Status = 'Resolved'
+            FROM public.complaints
+            WHERE status = 'Resolved'
         """)
 
         resolved = cursor.fetchone()[0]
@@ -659,11 +662,11 @@ elif st.session_state.page == "user":
 
                 cursor.execute("""
                     SELECT
-                        Complaint_ID,
-                        Category,
-                        Location,
-                        Description
-                    FROM Complaints
+                        complaint_id,
+                        category,
+                        location,
+                        description
+                    FROM public.complaints
                 """)
 
                 existing_complaints = cursor.fetchall()
@@ -709,39 +712,28 @@ elif st.session_state.page == "user":
                         "No likely duplicate complaint detected."
                     )
 
-                # INSERT INTO ORACLE
+                # INSERT INTO SUPABASE POSTGRESQL
 
                 cursor.execute("""
-                    INSERT INTO Complaints
+                    INSERT INTO public.complaints
                     (
-                        Citizen_name,
-                        Category,
-                        Location,
-                        Description
+                        citizen_name,
+                        category,
+                        location,
+                        description
                     )
-                    VALUES
-                    (
-                        :name,
-                        :category,
-                        :location,
-                        :description
-                    )
-                """, {
-
-                    "name": name,
-                    "category": predicted_category,
-                    "location": location,
-                    "description": description
-
-                })
-
-                cursor.execute(
-                    "SELECT complaint_seq.CURRVAL FROM dual"
-                )
+                    VALUES (%s, %s, %s, %s)
+                    RETURNING complaint_id
+                """, (
+                    name,
+                    predicted_category,
+                    location,
+                    description
+                ))
 
                 complaint_id = cursor.fetchone()[0]
 
-                # SAVE PHOTO
+                # SAVE PHOTO LOCALLY FOR NOW
 
                 if uploaded_photo is not None:
 
@@ -819,13 +811,13 @@ elif st.session_state.page == "user":
 
         cursor.execute("""
             SELECT
-                Complaint_ID,
-                Category,
-                Location,
-                Status,
-                Created_At
-            FROM Complaints
-            ORDER BY Complaint_ID DESC
+                complaint_id,
+                category,
+                location,
+                status,
+                created_at
+            FROM public.complaints
+            ORDER BY complaint_id DESC
         """)
 
         records = cursor.fetchall()
@@ -981,12 +973,12 @@ elif st.session_state.page == "admin":
 
             cursor.execute("""
                 SELECT
-                    Complaint_ID,
-                    Category,
-                    Location,
-                    Status
-                FROM Complaints
-                ORDER BY Complaint_ID DESC
+                    complaint_id,
+                    category,
+                    location,
+                    status
+                FROM public.complaints
+                ORDER BY complaint_id DESC
             """)
 
             complaints = cursor.fetchall()
@@ -1059,16 +1051,16 @@ elif st.session_state.page == "admin":
                             connection = get_connection()
                             cursor = connection.cursor()
 
+                            # UPDATE POSTGRESQL COMPLAINT STATUS
+
                             cursor.execute("""
-                                UPDATE Complaints
-                                SET Status = :status
-                                WHERE Complaint_ID = :complaint_id
-                            """, {
-
-                                "status": new_status,
-                                "complaint_id": complaint_id
-
-                            })
+                                UPDATE public.complaints
+                                SET status = %s
+                                WHERE complaint_id = %s
+                            """, (
+                                new_status,
+                                complaint_id
+                            ))
 
                             connection.commit()
 
@@ -1098,10 +1090,9 @@ elif st.session_state.page == "admin":
 
                             if connection:
                                 try:
-                                     connection.close()
+                                    connection.close()
                                 except Exception:
                                     pass
-
 
                 else:
 
@@ -1128,7 +1119,6 @@ elif st.session_state.page == "admin":
                     cursor.close()
                 except Exception:
                     pass
-
 
             if connection:
                 try:
