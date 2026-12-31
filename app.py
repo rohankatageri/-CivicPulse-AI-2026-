@@ -21,8 +21,28 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 from database import get_connection
+from supabase import create_client
 
 load_dotenv()
+def get_config_value(key):
+    value = os.getenv(key)
+    if value:
+        return value
+
+    try:
+        return st.secrets.get(key)
+    except Exception:
+        return None
+
+
+def get_supabase_storage_client():
+    supabase_url = get_config_value("SUPABASE_URL")
+    service_key = get_config_value("SUPABASE_SERVICE_KEY")
+
+    if not supabase_url or not service_key:
+        raise ValueError("Supabase Storage credentials are missing.")
+
+    return create_client(supabase_url, service_key)
 
 # ==========================================
 # PAGE CONFIGURATION
@@ -751,29 +771,39 @@ elif st.session_state.page == "user":
 
                 complaint_id = cursor.fetchone()[0]
 
-                # SAVE PHOTO LOCALLY FOR NOW
-
+                # SAVE PHOTO TO SUPABASE STORAGE
                 if uploaded_photo is not None:
+                     extension = os.path.splitext(uploaded_photo.name)[1].lower()
 
-                    extension = os.path.splitext(
-                        uploaded_photo.name
-                    )[1].lower()
-
-                    filename = (
+                     filename = (
                         f"complaint_{complaint_id}_"
                         f"{uuid.uuid4().hex[:8]}{extension}"
                     )
 
-                    saved_photo_path = os.path.join(
-                        UPLOAD_FOLDER,
-                        filename
-                    )
+                photo_bytes = uploaded_photo.getvalue()
 
-                    with open(saved_photo_path, "wb") as file:
+                supabase = get_supabase_storage_client()
 
-                        file.write(
-                            uploaded_photo.getbuffer()
-                        )
+                supabase.storage.from_("complaint-photos").upload(
+                    path=filename,
+                    file=photo_bytes,
+                    file_options={
+                        "content-type": uploaded_photo.type,
+                        "upsert": "false"
+                     }
+            )
+
+                saved_photo_path = filename
+
+                cursor.execute(
+                    """
+                    UPDATE public.complaints
+                    SET photo_path = %s
+                    WHERE complaint_id = %s
+                    """,
+                    (saved_photo_path, complaint_id)
+            )
+
 
                 connection.commit()
 
@@ -785,11 +815,11 @@ elif st.session_state.page == "user":
                 if saved_photo_path:
 
                     st.success(
-                        "Complaint photo saved successfully!"
+                        "Complaint photo uploaded to supabase successfully!"
                     )
 
                     st.image(
-                        saved_photo_path,
+                        uploaded_photo,
                         width=300
                     )
 
@@ -994,7 +1024,8 @@ elif st.session_state.page == "admin":
                     complaint_id,
                     category,
                     location,
-                    status
+                    status,
+                    photo_path
                 FROM public.complaints
                 ORDER BY complaint_id DESC
             """)
@@ -1027,6 +1058,50 @@ elif st.session_state.page == "admin":
                     ]
 
                 if complaints:
+                
+
+                    st.subheader("📸 Complaint Photos")
+
+                    supabase = get_supabase_storage_client()
+
+                    for row in complaints:
+
+                        complaint_id = row[0]
+                        photo_path = row[4]
+
+                        if photo_path:
+
+                            st.write(
+                                f"Complaint ID: {complaint_id}"
+                            )
+
+                            try:
+                                response = supabase.storage.from_(
+                                    "complaint-photos"
+                                ).create_signed_url(
+                                    photo_path,
+                                    3600
+                                )
+
+                                photo_url = (
+                                    response.get("signedURL")
+                                    or response.get("signedUrl")
+                                )
+
+                                if photo_url:
+                                    st.image(
+                                        photo_url,
+                                        width=300
+                                    )
+                                else:
+                                    st.warning(
+                                        "Could not generate photo URL."
+                                    )
+
+                            except Exception as e:
+                                st.warning(
+                                    f"Could not load photo: {e}"
+                                )
 
                     complaint_options = {
                         f"ID: {row[0]} | {row[1]} | "
