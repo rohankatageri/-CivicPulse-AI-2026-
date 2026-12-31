@@ -27,7 +27,12 @@ load_dotenv()
 # ==========================================
 # PAGE CONFIGURATION
 # ==========================================
+st.header("CivicPulse AI - Smart City Complaint Management")
 
+st.write(
+    "CivicPulse AI is an AI-powered smart city platform "
+    "for reporting and managing civic complaints in Bengaluru."
+)
 st.set_page_config(
     page_title="CivicPulse AI | Smart City",
     page_icon="🏙️",
