@@ -1,4 +1,17 @@
 import streamlit as st
+st.markdown("""
+<style>
+#MainMenu {
+    visibility: hidden;
+}
+[data-testid="stToolbar"] {
+    visibility: hidden;
+}
+[data-testid="stDecoration"] {
+    visibility: hidden;
+}
+</style>
+""", unsafe_allow_html=True)
 import joblib
 import os
 import uuid
