@@ -3,3 +3,8 @@ __pycache__/
 .env
 *.pyc
 .streamlit/secrets.toml
+uploads/
+civicpulse_complaints.csv
+civicpulse_cleaned_data.csv
+.vscode/
+*.pbix
